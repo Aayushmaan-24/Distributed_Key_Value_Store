@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the command-line tool from the built jar. ZGC keeps pauses short; older JVMs ignore the flags.
+root=$(cd "$(dirname "$0")/.." && pwd)
+exec java ${JAVA_OPTS:--Xmx768m -XX:+IgnoreUnrecognizedVMOptions -XX:+UseZGC -XX:+ZGenerational} \
+  -jar "$root/target/kvstore.jar" "$@"

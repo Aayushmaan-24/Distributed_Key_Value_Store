@@ -1,0 +1,50 @@
+# Five nodes, each a replica of all three shards. Any two can be down.
+x-node: &node
+  image: kvstore
+  build: .
+  restart: on-failure
+
+x-env: &env
+  KV_CLUSTER: 1=kv1:7001,2=kv2:7002,3=kv3:7003,4=kv4:7004,5=kv5:7005
+  KV_SHARDS: 3
+
+services:
+  kv1:
+    <<: *node
+    environment: { <<: *env, KV_ID: 1 }
+    ports: ["7001:7001"]
+    volumes: ["data1:/data"]
+  kv2:
+    <<: *node
+    environment: { <<: *env, KV_ID: 2 }
+    ports: ["7002:7002"]
+    volumes: ["data2:/data"]
+  kv3:
+    <<: *node
+    environment: { <<: *env, KV_ID: 3 }
+    ports: ["7003:7003"]
+    volumes: ["data3:/data"]
+  kv4:
+    <<: *node
+    environment: { <<: *env, KV_ID: 4 }
+    ports: ["7004:7004"]
+    volumes: ["data4:/data"]
+  kv5:
+    <<: *node
+    environment: { <<: *env, KV_ID: 5 }
+    ports: ["7005:7005"]
+    volumes: ["data5:/data"]
+
+  # docker compose run --rm cli status
+  cli:
+    <<: *node
+    restart: "no"
+    profiles: [cli]
+    environment: *env
+
+volumes:
+  data1:
+  data2:
+  data3:
+  data4:
+  data5:

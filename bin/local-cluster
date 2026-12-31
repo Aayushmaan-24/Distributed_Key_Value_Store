@@ -1,0 +1,10 @@
+#!/bin/sh
+# Starts five nodes on localhost:7001-7005. Ctrl-C stops them; data stays in ./data.
+root=$(cd "$(dirname "$0")/.." && pwd)
+mkdir -p "$root/data"
+trap 'kill $pids 2>/dev/null; wait' INT TERM EXIT
+for id in 1 2 3 4 5; do
+  "$root/bin/kvstore" server --id $id --data "$root/data/node-$id" &
+  pids="$pids $!"
+done
+wait

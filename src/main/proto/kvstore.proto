@@ -1,0 +1,146 @@
+syntax = "proto3";
+
+package kvstore;
+
+option java_multiple_files = true;
+option java_package = "dev.kvstore.proto";
+
+// Node-to-node traffic. Every request names the Raft group (shard) and the node it is for. The
+// receiver checks the latter: if restarted containers swapped addresses, one node could otherwise
+// answer for another and be counted twice in a majority.
+service RaftService {
+  rpc RequestVote(VoteRequest) returns (VoteResponse);
+  rpc AppendEntries(AppendRequest) returns (AppendResponse);
+  rpc InstallSnapshot(SnapshotChunk) returns (SnapshotResponse);
+}
+
+// Client-to-node traffic.
+service KvService {
+  rpc Execute(BatchRequest) returns (BatchResponse);
+  rpc Status(StatusRequest) returns (StatusResponse);
+}
+
+message LogEntry {
+  uint64 index = 1;
+  uint64 term = 2;
+  bytes data = 3; // a serialized WriteBatch; empty for a new leader's no-op
+}
+
+message VoteRequest {
+  uint32 group = 1;
+  uint64 term = 2;
+  uint32 candidate = 3;
+  uint64 last_log_index = 4;
+  uint64 last_log_term = 5;
+  bool pre_vote = 6;
+  uint32 to = 7;
+}
+
+message VoteResponse {
+  uint64 term = 1;
+  bool granted = 2;
+}
+
+message AppendRequest {
+  uint32 group = 1;
+  uint64 term = 2;
+  uint32 leader = 3;
+  uint64 prev_index = 4;
+  uint64 prev_term = 5;
+  uint64 leader_commit = 6;
+  repeated LogEntry entries = 7;
+  uint32 to = 8;
+}
+
+message AppendResponse {
+  uint64 term = 1;
+  bool success = 2;
+  uint64 match_index = 3;    // set on success
+  uint64 conflict_index = 4; // set on rejection: where the leader should back up to
+}
+
+message KeyValue {
+  bytes key = 1;
+  bytes value = 2;
+}
+
+message SnapshotChunk {
+  uint32 group = 1;
+  uint64 term = 2;
+  uint32 leader = 3;
+  uint64 last_index = 4;
+  uint64 last_term = 5;
+  uint32 sequence = 6;
+  bool done = 7;
+  repeated KeyValue pairs = 8;
+  bytes sessions = 9; // set on the final chunk
+  uint32 to = 10;
+}
+
+message SnapshotResponse {
+  uint64 term = 1;
+  bool success = 2;
+}
+
+enum OpType {
+  GET = 0;
+  PUT = 1;
+  DELETE = 2;
+}
+
+message Op {
+  uint64 seq = 1; // per-client, per-shard; lets the state machine drop retried writes
+  OpType type = 2;
+  bytes key = 3;
+  bytes value = 4;
+}
+
+// What gets replicated.
+message WriteBatch {
+  uint64 client_id = 1;
+  uint64 acked_below = 2;
+  repeated Op ops = 3;
+}
+
+message BatchRequest {
+  uint32 shard = 1;
+  uint64 client_id = 2;
+  uint64 acked_below = 3; // every seq below this has been resolved and will not be retried
+  repeated Op ops = 4;
+}
+
+enum Status {
+  OK = 0;
+  NOT_LEADER = 1;
+  INVALID = 2;
+}
+
+message Result {
+  bool found = 1;
+  bytes value = 2;
+}
+
+message BatchResponse {
+  Status status = 1;
+  uint32 leader = 2; // 0 when unknown
+  repeated Result results = 3;
+  string error = 4;
+}
+
+message StatusRequest {}
+
+message GroupStatus {
+  uint32 group = 1;
+  string role = 2;
+  uint64 term = 3;
+  uint32 leader = 4;
+  uint64 first_index = 5;
+  uint64 last_index = 6;
+  uint64 commit_index = 7;
+  uint64 applied_index = 8;
+}
+
+message StatusResponse {
+  uint32 node = 1;
+  repeated GroupStatus groups = 2;
+}
